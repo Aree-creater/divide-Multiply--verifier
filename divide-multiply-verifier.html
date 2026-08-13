@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Divide & Restore</title>
+<style>
+  :root{
+    --bg1:#0f0c29;
+    --bg2:#302b63;
+    --bg3:#24243e;
+    --accent:#7f5af0;
+    --accent2:#2cb67d;
+    --card:#ffffff;
+    --text:#16161a;
+    --muted:#6b7280;
+    --error:#e53e3e;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    min-height:100vh;
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:linear-gradient(135deg,var(--bg1),var(--bg2) 50%,var(--bg3));
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+  }
+  .card{
+    background:var(--card);
+    border-radius:20px;
+    padding:36px 32px;
+    width:100%;
+    max-width:460px;
+    box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);
+  }
+  h1{
+    margin:0 0 6px;
+    font-size:1.6rem;
+    text-align:center;
+    color:var(--text);
+  }
+  p.sub{
+    margin:0 0 26px;
+    text-align:center;
+    color:var(--muted);
+    font-size:0.92rem;
+  }
+  .field{
+    margin-bottom:16px;
+  }
+  label{
+    display:block;
+    font-size:0.82rem;
+    font-weight:600;
+    color:var(--text);
+    margin-bottom:6px;
+  }
+  input[type="text"]{
+    width:100%;
+    padding:12px 14px;
+    border-radius:12px;
+    border:2px solid #e5e7eb;
+    font-size:1rem;
+    outline:none;
+    transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  input[type="text"]:focus{
+    border-color:var(--accent);
+    box-shadow:0 0 0 4px rgba(127,90,240,0.15);
+  }
+  input[type="text"].invalid{
+    border-color:var(--error);
+  }
+  .error-msg{
+    color:var(--error);
+    font-size:0.8rem;
+    margin-top:5px;
+    min-height:1em;
+  }
+  button{
+    width:100%;
+    padding:13px;
+    border:none;
+    border-radius:12px;
+    background:linear-gradient(135deg,var(--accent),#5f3dc4);
+    color:#fff;
+    font-size:1rem;
+    font-weight:600;
+    cursor:pointer;
+    margin-top:6px;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  button:hover{
+    transform:translateY(-2px);
+    box-shadow:0 10px 20px -8px rgba(127,90,240,0.6);
+  }
+  button:active{
+    transform:translateY(0);
+  }
+  .result{
+    margin-top:26px;
+    padding:20px;
+    border-radius:14px;
+    background:#f8f7ff;
+    border:1px solid #ece9ff;
+    display:none;
+  }
+  .result.show{
+    display:block;
+    animation:fadeIn .25s ease;
+  }
+  @keyframes fadeIn{
+    from{opacity:0; transform:translateY(-6px);}
+    to{opacity:1; transform:translateY(0);}
+  }
+  .step{
+    display:flex;
+    justify-content:space-between;
+    font-family:'Consolas', monospace;
+    font-size:0.98rem;
+    padding:6px 0;
+    color:var(--text);
+    border-bottom:1px dashed #e0ddf5;
+  }
+  .step:last-of-type{
+    border-bottom:none;
+  }
+  .badge{
+    margin-top:16px;
+    text-align:center;
+    padding:12px;
+    border-radius:10px;
+    font-weight:700;
+    font-size:0.98rem;
+    letter-spacing:0.2px;
+  }
+  .badge.ok{
+    background:rgba(44,182,125,0.12);
+    color:#1a7f52;
+  }
+  .badge.fail{
+    background:rgba(229,62,62,0.12);
+    color:var(--error);
+  }
+  .badge .icon{
+    margin-right:6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>A ÷ B = C, then C × B</h1>
+  <p class="sub">Enter any number A and a nonzero divisor B — we'll divide, then multiply back to confirm A is restored.</p>
+
+  <div class="field">
+    <label for="numA">Number A (dividend)</label>
+    <input type="text" id="numA" placeholder="e.g. 100 or 12.5" inputmode="decimal">
+    <div class="error-msg" id="errA"></div>
+  </div>
+
+  <div class="field">
+    <label for="numB">Number B (divisor)</label>
+    <input type="text" id="numB" placeholder="e.g. 4 (cannot be 0)" inputmode="decimal">
+    <div class="error-msg" id="errB"></div>
+  </div>
+
+  <button id="calcBtn">Calculate</button>
+
+  <div class="result" id="result">
+    <div class="step"><span>A ÷ B</span><span id="stepDivide"></span></div>
+    <div class="step"><span>C × B</span><span id="stepMultiply"></span></div>
+    <div class="badge" id="badge"></div>
+  </div>
+</div>
+
+<script>
+  const numAInput = document.getElementById('numA');
+  const numBInput = document.getElementById('numB');
+  const errA = document.getElementById('errA');
+  const errB = document.getElementById('errB');
+  const resultBox = document.getElementById('result');
+  const stepDivide = document.getElementById('stepDivide');
+  const stepMultiply = document.getElementById('stepMultiply');
+  const badge = document.getElementById('badge');
+  const calcBtn = document.getElementById('calcBtn');
+
+  function formatNum(n){
+    // Show up to 10 decimal places, trimming trailing zeros, avoiding sci-notation for reasonable ranges
+    if (!isFinite(n)) return String(n);
+    let s = n.toFixed(10);
+    s = s.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+    return s;
+  }
+
+  function isValidNumberString(s){
+    if (s.trim() === '') return false;
+    return !isNaN(s) && !isNaN(parseFloat(s));
+  }
+
+  function clearErrors(){
+    errA.textContent = '';
+    errB.textContent = '';
+    numAInput.classList.remove('invalid');
+    numBInput.classList.remove('invalid');
+  }
+
+  function calculate(){
+    clearErrors();
+    resultBox.classList.remove('show');
+
+    const rawA = numAInput.value;
+    const rawB = numBInput.value;
+    let valid = true;
+
+    if (!isValidNumberString(rawA)){
+      errA.textContent = 'Please enter a valid number.';
+      numAInput.classList.add('invalid');
+      valid = false;
+    }
+
+    if (!isValidNumberString(rawB)){
+      errB.textContent = 'Please enter a valid number.';
+      numBInput.classList.add('invalid');
+      valid = false;
+    } else if (parseFloat(rawB) === 0){
+      errB.textContent = 'Division by zero is not allowed.';
+      numBInput.classList.add('invalid');
+      valid = false;
+    }
+
+    if (!valid) return;
+
+    const A = parseFloat(rawA);
+    const B = parseFloat(rawB);
+    const C = A / B;
+    const restored = C * B;
+
+    stepDivide.textContent = `${formatNum(A)} ÷ ${formatNum(B)} = ${formatNum(C)}`;
+    stepMultiply.textContent = `${formatNum(C)} × ${formatNum(B)} = ${formatNum(restored)}`;
+
+    // Tolerance for floating point rounding errors
+    const tolerance = Math.max(Math.abs(A), 1) * 1e-9;
+    const isCorrect = Math.abs(restored - A) < tolerance;
+
+    if (isCorrect){
+      badge.className = 'badge ok';
+      badge.innerHTML = '<span class="icon">✅</span>Correct — Original Number Restored';
+    } else {
+      badge.className = 'badge fail';
+      badge.innerHTML = '<span class="icon">⚠️</span>Mismatch due to rounding: ' + formatNum(restored) + ' ≠ ' + formatNum(A);
+    }
+
+    resultBox.classList.add('show');
+  }
+
+  calcBtn.addEventListener('click', calculate);
+  numAInput.addEventListener('keydown', e => { if (e.key === 'Enter') calculate(); });
+  numBInput.addEventListener('keydown', e => { if (e.key === 'Enter') calculate(); });
+</script>
+
+</body>
+</html>
